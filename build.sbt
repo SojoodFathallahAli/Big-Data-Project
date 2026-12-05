@@ -1,4 +1,10 @@
 ThisBuild / scalaVersion := "2.13.18"
 
 lazy val root = (project in file("."))
-  .settings(name := "unipulse")
+  .settings(
+    name := "unipulse",
+    libraryDependencies ++= Seq(
+      "org.apache.spark" %% "spark-sql" % "4.2.0",
+      "org.mongodb.spark" %% "mongo-spark-connector" % "11.1.0"
+    )
+  )
