@@ -14,6 +14,8 @@ object ReadWindowStats {
       .option("collection", "window_stats")
       .load()
 
+    val declineThreshold = -5.0
+
     df.printSchema()
     df.show(false)
 
@@ -46,6 +48,23 @@ object ReadWindowStats {
              ROUND((total_clicks - prev_clicks) / prev_clicks * 100, 1) AS change_pct
       FROM with_prev
       ORDER BY course_id, window_start
+    """).show()
+
+    spark.sql(s"""
+      WITH with_prev AS (
+        SELECT course_id, window_start, total_clicks,
+               LAG(total_clicks) OVER (PARTITION BY course_id ORDER BY window_start) AS prev_clicks
+        FROM window_stats
+      ),
+      with_change AS (
+        SELECT course_id, window_start, total_clicks, prev_clicks,
+               ROUND((total_clicks - prev_clicks) / prev_clicks * 100, 1) AS change_pct
+        FROM with_prev
+      )
+      SELECT *
+      FROM with_change
+      WHERE change_pct < $declineThreshold
+      ORDER BY change_pct
     """).show()
 
     spark.stop()
