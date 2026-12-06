@@ -34,12 +34,10 @@ with open(INPUT_FILE, "r", encoding="utf-8") as file:
         try:
             event = json.loads(line)
 
-            # Check required fields
             for field in required_fields:
                 if field not in event or event[field] is None:
                     raise ValueError(f"Missing field: {field}")
 
-            # Check data types
             if not isinstance(event["id_student"], int):
                 raise ValueError("Invalid student ID")
 
@@ -52,7 +50,6 @@ with open(INPUT_FILE, "r", encoding="utf-8") as file:
             if event["sum_click"] < 0:
                 raise ValueError("Negative click count")
 
-            # Check timestamp
             timestamp = event["event_timestamp"]
             datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
 
@@ -66,7 +63,6 @@ with open(INPUT_FILE, "r", encoding="utf-8") as file:
                     f"Line {line_number}: {error}"
                 )
 
-# Generate report
 report = f"""
 ========== UNIPULSE VALIDATION REPORT ==========
 

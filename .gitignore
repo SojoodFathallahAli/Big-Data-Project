@@ -5,3 +5,8 @@ project/target/
 project/project/
 *.class
 *.log
+
+data/raw/
+data/processed/
+
+output/

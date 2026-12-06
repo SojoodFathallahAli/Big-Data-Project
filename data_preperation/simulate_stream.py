@@ -8,11 +8,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 INPUT_FILE = BASE_DIR / "output" / "student_events.jsonl"
 OUTPUT_FILE = BASE_DIR / "output" / "simulated_events.jsonl"
 
-# Number of events produced per second
 EVENTS_PER_SECOND = 15
 
-# Limit for initial testing
-# Set to None to process the entire dataset
 MAX_EVENTS = 1000
 
 print("Starting event simulation...")
@@ -31,7 +28,6 @@ with open(INPUT_FILE, "r", encoding="utf-8") as source, \
 
         event = json.loads(line)
 
-        # Write the simulated event
         destination.write(json.dumps(event) + "\n")
         destination.flush()
 
