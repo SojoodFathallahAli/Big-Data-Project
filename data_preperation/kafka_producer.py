@@ -3,7 +3,6 @@ import time
 from pathlib import Path
 from confluent_kafka import Producer, KafkaException
 
-
 # ==========================================
 # 1. KAFKA CONFIGURATION
 # ==========================================
