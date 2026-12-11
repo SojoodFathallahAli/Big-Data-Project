@@ -182,3 +182,5 @@ def send_events():
         producer.flush(timeout=120)
         raise
 
+if __name__ == "__main__":
+    send_events()
