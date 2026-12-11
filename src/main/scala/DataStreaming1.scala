@@ -1,4 +1,4 @@
-import org.apache.spark.sql.SparkSession
+import org.apache.spark.sql.{DataFrame, SparkSession}
 import org.apache.spark.sql.functions._
 import org.apache.spark.sql.types._
 import org.apache.spark.sql.streaming.Trigger
@@ -16,7 +16,7 @@ object DataStreaming1 {
     spark.sparkContext.setLogLevel("WARN")
     import spark.implicits._
 
-    //Window and watermark durations
+    // Window and watermark durations
     val windowDuration = "7 days"
     val watermarkDelay = "2 days"
 
@@ -30,7 +30,7 @@ object DataStreaming1 {
       .add("sum_click", IntegerType)
       .add("event_timestamp", StringType)
 
-    //Read from Kafka
+    // Read from Kafka
     val raw = spark.readStream
       .format("kafka")
       .option("kafka.bootstrap.servers", "localhost:9092")
@@ -38,7 +38,7 @@ object DataStreaming1 {
       .option("startingOffsets", "earliest")
       .load()
 
-    // 3) Columns parse + filtering
+    // Parse + filter invalid events
     val events = raw
       .select(from_json($"value".cast("string"), schema).as("e"))
       .select("e.*")
@@ -46,7 +46,7 @@ object DataStreaming1 {
       .withColumn("course_id", concat($"code_module", lit("_"), $"code_presentation"))
       .filter($"id_student".isNotNull && $"event_time".isNotNull && $"sum_click" >= 0)
 
-    // Window+ watermark + HyperLogLog
+    // Window + watermark + HyperLogLog
     val stats = events
       .withWatermark("event_time", watermarkDelay)
       .groupBy(window($"event_time", windowDuration), $"course_id")
@@ -57,18 +57,33 @@ object DataStreaming1 {
       )
       .select(
         $"course_id",
-        $"window.start".as("window_start"),
-        $"window.end".as("window_end"),
+        $"window.start".as("window_start"),   // stays Timestamp
+        $"window.end".as("window_end"),       // stays Timestamp
         $"total_clicks",
         $"event_count",
         $"unique_students_hll"
       )
 
-    // Print on console
+    // Write to MongoDB
+    val writeToMongo = (batchDF: DataFrame, batchId: Long) => {
+      if (!batchDF.isEmpty) {
+        println(s"Batch $batchId: writing to MongoDB")
+        batchDF.write
+          .format("mongodb")
+          .mode("append")
+          .option("connection.uri", "mongodb://localhost:27018")
+          .option("database", "unipulse")
+          .option("collection", "window_stats")
+          .option("operationType", "replace")
+          .option("idFieldList", "course_id,window_start")
+          .save()
+      }
+    }
+
     val query = stats.writeStream
       .outputMode("update")
-      .format("console")
-      .option("truncate", "false")
+      .foreachBatch(writeToMongo)
+      .option("checkpointLocation", "output/checkpoints/sss1")
       .trigger(Trigger.ProcessingTime("5 seconds"))
       .start()
 
