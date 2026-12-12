@@ -10,7 +10,7 @@ OUTPUT_FILE = BASE_DIR / "output" / "simulated_events.jsonl"
 
 EVENTS_PER_SECOND = 15
 
-MAX_EVENTS = 1000
+MAX_EVENTS = None
 
 print("Starting event simulation...")
 
