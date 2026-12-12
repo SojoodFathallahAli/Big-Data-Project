@@ -12,10 +12,10 @@ TOPIC_NAME = "student_activities"
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-INPUT_FILE = BASE_DIR / "output" / "student_events.jsonl"
+INPUT_FILE = BASE_DIR / "output" / "simulated_events.jsonl"
 
 
-MAX_EVENTS = 1000
+MAX_EVENTS = None
 
 EVENT_DELAY = 0.05
 
@@ -99,7 +99,7 @@ def send_events():
     if not INPUT_FILE.exists():
         raise FileNotFoundError(
             f"Input file not found: {INPUT_FILE}\n"
-            "Please generate student_events.jsonl first."
+            "Please generate simulated_events.jsonl first."
         )
 
     submitted_events = 0
