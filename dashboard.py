@@ -4,9 +4,7 @@ import pandas as pd
 import plotly.express as px
 from pymongo import MongoClient
 
-# -----------------------------
 # 1. Page Configuration
-# -----------------------------
 
 st.set_page_config(
     page_title="UniPulse Dashboard",
@@ -14,113 +12,92 @@ st.set_page_config(
     layout="wide"
 )
 
-# -----------------------------
 # 2. Connect to MongoDB
-# -----------------------------
 
 client = MongoClient("mongodb://localhost:27018")
 
 db = client["unipulse"]
-
 window_collection = db["window_stats"]
-daily_collection = db["course_daily"]
 
-# -----------------------------
-# 3. Read Data from MongoDB
-# -----------------------------
+# 3. Read Real Streaming Data
 
 window_data = list(window_collection.find())
-daily_data = list(daily_collection.find())
-
-# Convert MongoDB data into Pandas DataFrames
 
 window_df = pd.DataFrame(window_data)
-daily_df = pd.DataFrame(daily_data)
-
-# Convert MongoDB ObjectId to string
 
 if not window_df.empty:
     window_df["_id"] = window_df["_id"].astype(str)
 
-if not daily_df.empty:
-    daily_df["_id"] = daily_df["_id"].astype(str)
-
-# -----------------------------
 # 4. Dashboard Title
-# -----------------------------
 
 st.title("🎓 UniPulse - University Student Activity Analytics")
 
 st.markdown(
     "Monitor student engagement and course activity "
-    "through interactive analytics."
+    "using real-time streaming analytics."
 )
 
-# -----------------------------
 # 5. Check Data Availability
-# -----------------------------
 
-if window_df.empty or daily_df.empty:
+if window_df.empty:
 
     st.warning(
-        "No data found in MongoDB. "
-        "Please check your collections."
+        "No streaming data found in MongoDB. "
+        "Please check the Spark Streaming application."
     )
 
 else:
 
     st.success("Connected to MongoDB successfully!")
 
-    # -----------------------------
+    # Convert window_start to datetime
+
+    window_df["window_start"] = pd.to_datetime(
+        window_df["window_start"]
+    )
+
+    window_df["window_end"] = pd.to_datetime(
+        window_df["window_end"]
+    )
+
     # 6. Course Filter
-    # -----------------------------
 
     st.subheader("Course Selection")
 
-    courses = sorted(daily_df["course_id"].unique())
+    courses = sorted(window_df["course_id"].unique())
 
     selected_course = st.selectbox(
         "Select Course",
         ["All Courses"] + courses
     )
 
-    # Filter data based on selected course
-
     if selected_course == "All Courses":
 
-        filtered_daily = daily_df
-        filtered_window = window_df
+        filtered_df = window_df.copy()
 
     else:
 
-        filtered_daily = daily_df[
-            daily_df["course_id"] == selected_course
-            ]
-
-        filtered_window = window_df[
+        filtered_df = window_df[
             window_df["course_id"] == selected_course
-            ]
+            ].copy()
 
-    # -----------------------------
+    # Sort data by time
+
+    filtered_df = filtered_df.sort_values("window_start")
+
     # 7. Calculate Key Metrics
-    # -----------------------------
 
-    total_clicks = filtered_daily["total_clicks"].sum()
+    total_clicks = filtered_df["total_clicks"].sum()
 
-    total_courses = filtered_daily["course_id"].nunique()
+    total_events = filtered_df["event_count"].sum()
 
-    avg_daily_clicks = filtered_daily["total_clicks"].mean()
+    total_courses = filtered_df["course_id"].nunique()
 
-    if not filtered_window.empty:
-        active_students = filtered_window[
-            "approx_distinct_students"
-        ].max()
-    else:
-        active_students = 0
+    peak_active_students = filtered_df[
+        "unique_students_hll"
+    ].max()
 
-    # -----------------------------
     # 8. Display KPI Cards
-    # -----------------------------
 
     st.subheader("📊 Key Performance Indicators")
 
@@ -132,63 +109,75 @@ else:
     )
 
     col2.metric(
-        "Active Students (HLL)",
-        f"{active_students:,.0f}"
+        "Total Events",
+        f"{total_events:,.0f}"
     )
 
     col3.metric(
-        "Total Courses",
+        "Courses Monitored",
         total_courses
     )
 
     col4.metric(
-        "Avg Daily Clicks",
-        f"{avg_daily_clicks:,.0f}"
+        "Peak Active Students (HLL)",
+        f"{peak_active_students:,.0f}"
     )
 
+    # 9. Clicks Over Time
 
-    # -----------------------------
-    # 9. Weekly Engagement Trend
-    # -----------------------------
+    st.subheader("📈 Clicks Over Time")
 
-    st.subheader("📈 Weekly Engagement Trend")
-
-    # Group daily clicks into 7-day weeks
-    weekly_data = filtered_daily.copy()
-
-    weekly_data["week"] = (weekly_data["day"] // 7)
-
-    weekly_data = weekly_data.groupby(
-        ["course_id", "week"]
-    )["total_clicks"].sum().reset_index()
-
-    # Create weekly trend chart
-    weekly_chart = px.line(
-        weekly_data,
-        x="week",
+    clicks_chart = px.line(
+        filtered_df,
+        x="window_start",
         y="total_clicks",
         color="course_id",
         markers=True,
-        title="Weekly Clicks Over Time",
+        hover_data=["window_end", "event_count"],
+        title="Total Clicks per Time Window",
         labels={
-            "week": "Week",
+            "window_start": "Window Start",
             "total_clicks": "Total Clicks",
-            "course_id": "Course"
+            "course_id": "Course",
+            "event_count": "Number of Events"
         }
     )
 
     st.plotly_chart(
-        weekly_chart,
+        clicks_chart,
         use_container_width=True
     )
 
-    # -----------------------------
-    # 10. Course Activity Comparison
-    # -----------------------------
+    # 10. Active Students Over Time
+
+    st.subheader("👥 Active Students Over Time")
+
+    students_chart = px.line(
+        filtered_df,
+        x="window_start",
+        y="unique_students_hll",
+        color="course_id",
+        markers=True,
+        hover_data=["total_clicks"],
+        title="Estimated Unique Active Students per Window",
+        labels={
+            "window_start": "Window Start",
+            "unique_students_hll": "Estimated Active Students",
+            "course_id": "Course",
+            "total_clicks": "Total Clicks"
+        }
+    )
+
+    st.plotly_chart(
+        students_chart,
+        use_container_width=True
+    )
+
+    # 11. Course Activity Comparison
 
     st.subheader("📊 Course Activity Comparison")
 
-    course_activity = daily_df.groupby(
+    course_activity = window_df.groupby(
         "course_id"
     )["total_clicks"].sum().reset_index()
 
@@ -214,77 +203,59 @@ else:
         use_container_width=True
     )
 
+    # 11b. Declining Courses
 
+    st.subheader("📉 Declining Courses")
 
-    # -----------------------------
-    # 11. Active Students Over Time
-    # -----------------------------
+    threshold = st.slider("Decline threshold (%)", -50, 0, -5)
 
-    st.subheader("👥 Active Students Over Time")
+    trend_df = window_df.sort_values(
+        ["course_id", "window_start"]
+    ).copy()
 
-    if not filtered_window.empty:
+    trend_df["prev_clicks"] = trend_df.groupby(
+        "course_id"
+    )["total_clicks"].shift(1)
 
-        # Create a copy of window data
-        student_activity = filtered_window.copy()
+    trend_df["change_pct"] = (
+            (trend_df["total_clicks"] - trend_df["prev_clicks"])
+            / trend_df["prev_clicks"] * 100
+    ).round(1)
 
-        # Convert window_start to datetime
-        student_activity["window_start"] = pd.to_datetime(
-            student_activity["window_start"]
+    declining_df = trend_df[trend_df["change_pct"] < threshold]
+
+    if trend_df["prev_clicks"].notna().sum() == 0:
+
+        st.info(
+            "Not enough windows yet to compare. "
+            "At least two windows per course are needed."
         )
 
-        # Sort data by time
-        student_activity = student_activity.sort_values(
-            "window_start"
-        )
+    elif declining_df.empty:
 
-        # Create line chart
-        students_chart = px.line(
-            student_activity,
-            x="window_start",
-            y="approx_distinct_students",
-            color="course_id",
-            markers=True,
-            hover_data=["total_clicks"],
-            title="Estimated Unique Students per Time Window",
-            labels={
-                "window_start": "Window Start",
-                "approx_distinct_students": "Estimated Active Students",
-                "course_id": "Course",
-                "total_clicks": "Total Clicks"
-            }
-        )
+        st.success("No course is below the selected threshold.")
 
-        st.plotly_chart(
-            students_chart,
+    else:
+
+        st.dataframe(
+            declining_df[
+                ["course_id", "window_start", "total_clicks",
+                 "prev_clicks", "change_pct"]
+            ].sort_values("change_pct"),
             use_container_width=True
         )
 
-    else:
-        st.info("No window statistics available for this course.")
+    # 12. Data Preview
 
+    st.subheader("📋 Data Preview")
 
-    # -----------------------------
-    # 9. Data Preview
-    # -----------------------------
-
-    st.subheader("Data Preview")
-
-    st.write("Window Statistics")
+    st.write("Streaming Window Statistics")
 
     st.dataframe(
-        filtered_window.head(),
+        filtered_df,
         use_container_width=True
     )
 
-    st.write("Daily Course Statistics")
-
-    st.dataframe(
-        filtered_daily.head(),
-        use_container_width=True
-    )
-
-# -----------------------------
-# 10. Close MongoDB Connection
-# -----------------------------
+# 13. Close MongoDB Connection
 
 client.close()
