@@ -207,7 +207,11 @@ else:
 
     st.subheader("📉 Declining Courses")
 
-    threshold = st.slider("Decline threshold (%)", -50, 0, -5)
+    threshold = st.slider("Decline threshold (%)", -50, 0, -30)
+
+    ignore_last = st.slider(
+        "Ignore each course's last N windows (course end)", 0, 8, 3
+    )
 
     trend_df = window_df.sort_values(
         ["course_id", "window_start"]
@@ -222,7 +226,14 @@ else:
             / trend_df["prev_clicks"] * 100
     ).round(1)
 
-    declining_df = trend_df[trend_df["change_pct"] < threshold]
+    trend_df["windows_from_end"] = trend_df.groupby(
+        "course_id"
+    ).cumcount(ascending=False)
+
+    declining_df = trend_df[
+        (trend_df["change_pct"] < threshold)
+        & (trend_df["windows_from_end"] >= ignore_last)
+        ]
 
     if trend_df["prev_clicks"].notna().sum() == 0:
 
@@ -243,7 +254,40 @@ else:
                  "prev_clicks", "change_pct"]
             ].sort_values("change_pct"),
             use_container_width=True
+
         )
+        # 11c. HyperLogLog Accuracy
+
+    st.subheader("🎯 HyperLogLog Accuracy vs Exact Count")
+
+    hll_eval = pd.DataFrame({
+        "Method": ["Exact", "HLL rsd=0.1", "HLL rsd=0.05 (chosen)", "HLL rsd=0.01"],
+        "Avg error %": [0.0, 7.61, 2.96, 0.41],
+        "Max error %": [0.0, 54.82, 15.32, 2.67],
+        "Memory per group (bytes)": [15864, 104, 416, 13112],
+    })
+
+    st.dataframe(hll_eval, use_container_width=True)
+
+    col_a, col_b = st.columns(2)
+
+    col_a.plotly_chart(
+        px.bar(hll_eval, x="Method", y="Avg error %", title="Average error (%)"),
+        use_container_width=True
+    )
+
+    col_b.plotly_chart(
+        px.bar(
+            hll_eval, x="Method", y="Memory per group (bytes)",
+            title="Memory per group (bytes, log scale)", log_y=True
+        ),
+        use_container_width=True
+    )
+
+    st.caption(
+        "Source: HllEvaluation.scala, 879 groups (course + week) "
+        "over 9,868,110 records. Exact memory is a lower bound for the largest group."
+    )
 
     # 12. Data Preview
 
