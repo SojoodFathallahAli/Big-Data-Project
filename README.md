@@ -53,7 +53,7 @@ Run all commands from the project root.
 
 7. HyperLogLog evaluation (exact vs approximate distinct counts): run `src/main/scala/HllEvaluation.scala`. It reads `data/processed/cleaned_studentVle.csv` and needs no Kafka or Docker.
 
-8. Dashboard: TODO (add the steps to start it).
+8. Dashboard: python -m streamlit run dashboard.py
 
 ## Restart from scratch
 
